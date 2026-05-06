@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baccarat Coach</title>
+<meta name="theme-color" content="#1a1a2e">
+<style>
+    body {
+        font-family: 'Segoe UI', sans-serif;
+        background: linear-gradient(135deg, #0f0f1e, #1a1a2e);
+        color: #eee;
+        margin: 0;
+        padding: 0;
+        min-height: 100vh;
+        dark-mode: true;
+    }
+    .container { max-width: 500px; margin: 0 auto; padding: 10px; }
+    .card {
+        width: 70px; height: 100px;
+        background: white; color: black;
+        border-radius: 8px; display: inline-flex;
+        align-items: center; justify-content: center;
+        font-size: 28px; font-weight: bold;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        margin: 4px;
+    }
+    .red { color: #e74c3c; }
+    .hand { display: flex; flex-wrap: wrap; justify-content: center; margin: 15px 0; }
+    button {
+        background: #4a4a8a; color: white; border: none;
+        padding: 14px 24px; margin: 8px 4px;
+        border-radius: 50px; font-size: 16px;
+        width: 100%; max-width: 280px;
+    }
+    button:active { transform: scale(0.95); }
+    .coach { background: #16213e; padding: 15px; border-radius: 12px; margin: 15px 0; font-style: italic; }
+    .balance { font-size: 24px; font-weight: bold; text-align: center; color: #ffd700; }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1 style="text-align:center;">🃏 Baccarat Coach</h1>
+    <div class="balance">Balance: $<span id="balance">1000</span></div>
+    
+    <div id="coach" class="coach">🎓 Welcome! I'll teach you as we play. Tap "Start Game" to begin.</div>
+    
+    <div id="gameArea" style="display:none;">
+        <div style="text-align:center; margin:15px;">
+            <strong>Player</strong><br>
+            <div class="hand" id="playerHand"></div>
+            <div>Total: <span id="playerTotal">0</span></div>
+        </div>
+        
+        <div style="text-align:center; margin:15px;">
+            <strong>Banker</strong><br>
+            <div class="hand" id="bankerHand"></div>
+            <div>Total: <span id="bankerTotal">0</span></div>
+        </div>
+        
+        <div id="betArea">
+            <input type="number" id="betAmount" value="50" style="width:100%; padding:12px; font-size:18px; margin:10px 0;">
+            <div style="display:flex; gap:8px; justify-content:center;">
+                <button onclick="placeBet('P')">Bet on Player</button>
+                <button onclick="placeBet('B')">Bet on Banker</button>
+                <button onclick="placeBet('T')">Bet on Tie (8x)</button>
+            </div>
+        </div>
+    </div>
+    
+    <button id="startBtn" onclick="startNewGame()">Start New Game</button>
+    <button onclick="showStats()">View Statistics</button>
+</div>
+
+<script>
+// Sound effects
+const sounds = {
+    deal: new Audio('https://freesound.org/data/previews/276/276951_5123854-lq.mp3'),
+    win: new Audio('https://freesound.org/data/previews/387/387186_7258996-lq.mp3'),
+    lose: new Audio('https://freesound.org/data/previews/145/145446_2542648-lq.mp3')
+};
+
+let balance = 1000;
+let gamesPlayed = 0;
+let wins = 0;
+let currentBet = 0;
+let currentChoice = '';
+
+const suits = ['♥','♦','♣','♠'];
+const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+
+function getCardHTML(card) {
+    const isRed = card.includes('♥') || card.includes('♦');
+    return `<div class="card ${isRed ? 'red' : ''}">${card}</div>`;
+}
+
+function getValue(rank) {
+    if (['10','J','Q','K'].includes(rank)) return 0;
+    if (rank === 'A') return 1;
+    return parseInt(rank);
+}
+
+function handTotal(hand) {
+    let total = hand.reduce((sum, c) => sum + getValue(c.slice(0,-1)), 0);
+    return total % 10;
+}
+
+function createDeck() {
+    let deck = [];
+    for (let i = 0; i < 8; i++) { // 8-deck shoe
+        for (let rank of ranks) {
+            for (let suit of suits) {
+                deck.push(rank + suit);
+            }
+        }
+    }
+    return deck.sort(() => Math.random() - 0.5);
+}
+
+function coachSpeak(text) {
+    document.getElementById('coach').innerHTML = `🎓 ${text}`;
+}
+
+function startNewGame() {
+    if (balance <= 0) {
+        alert("You're out of money! Restart the page.");
+        return;
+    }
+    
+    document.getElementById('gameArea').style.display = 'block';
+    document.getElementById('startBtn').style.display = 'none';
+    coachSpeak("Place your bet and choose Player, Banker, or Tie.");
+}
+
+function placeBet(choice) {
+    const betInput = parseInt(document.getElementById('betAmount').value);
+    if (betInput < 10 || betInput > balance) {
+        alert("Bet must be between $10 and your balance.");
+        return;
+    }
+    
+    currentBet = betInput;
+    currentChoice = choice;
+    
+    playRound();
+}
+
+function playRound() {
+    let deck = createDeck();
+    let player = [deck.pop(), deck.pop()];
+    let banker = [deck.pop(), deck.pop()];
+    
+    // Initial display
+    document.getElementById('playerHand').innerHTML = player.map(getCardHTML).join('');
+    document.getElementById('bankerHand').innerHTML = banker.map(getCardHTML).join('');
+    document.getElementById('playerTotal').textContent = handTotal(player);
+    document.getElementById('bankerTotal').textContent = handTotal(banker);
+    
+    sounds.deal.play();
+    
+    // Player third card
+    let playerTotal = handTotal(player);
+    if (playerTotal <= 5) {
+        let third = deck.pop();
+        player.push(third);
+        document.getElementById('playerHand').innerHTML = player.map(getCardHTML).join('');
+        document.getElementById('playerTotal').textContent = handTotal(player);
+        coachSpeak("Player drew a third card (standard rule).");
+    }
+    
+    // Banker third card logic
+    let bankerTotal = handTotal(banker);
+    let playerThirdValue = player.length === 3 ? getValue(player[2].slice(0,-1)) : -1;
+    
+    if (player.length === 2) {
+        if (bankerTotal <= 5) banker.push(deck.pop());
+    } else {
+        if (bankerTotal <= 2 ||
+            (bankerTotal === 3 && playerThirdValue !== 8) ||
+            (bankerTotal === 4 && [2,3,4,5,6,7].includes(playerThirdValue)) ||
+            (bankerTotal === 5 && [4,5,6,7].includes(playerThirdValue)) ||
+            (bankerTotal === 6 && [6,7].includes(playerThirdValue))) {
+            banker.push(deck.pop());
+        }
+    }
+    
+    // Final display
+    document.getElementById('bankerHand').innerHTML = banker.map(getCardHTML).join('');
+    document.getElementById('bankerTotal').textContent = handTotal(banker);
+    
+    const finalPlayer = handTotal(player);
+    const finalBanker = handTotal(banker);
+    
+    let winner = finalPlayer > finalBanker ? "Player" : 
+                 finalBanker > finalPlayer ? "Banker" : "Tie";
+    
+    setTimeout(() => {
+        if (winner === currentChoice || (winner === "Tie" && currentChoice === "T")) {
+            let payout = currentChoice === "T" ? currentBet * 8 : 
+                        currentChoice === "B" ? Math.floor(currentBet * 0.95) : currentBet;
+            balance += payout;
+            sounds.win.play();
+            coachSpeak(`Great! ${winner} won. You earned $${payout}.`);
+            wins++;
+        } else {
+            balance -= currentBet;
+            sounds.lose.play();
+            coachSpeak(`Sorry, ${winner} won this round. Better luck next time!`);
+        }
+        
+        document.getElementById('balance').textContent = balance;
+        gamesPlayed++;
+        
+        setTimeout(() => {
+            if (balance > 0) {
+                coachSpeak("Ready for the next round? Adjust bet and choose again.");
+            } else {
+                coachSpeak("Game Over. Refresh the page to restart.");
+            }
+        }, 2000);
+    }, 1200);
+}
+
+function showStats() {
+    const winRate = gamesPlayed > 0 ? Math.round((wins / gamesPlayed) * 100) : 0;
+    alert(`Games Played: ${gamesPlayed}\nWins: ${wins}\nWin Rate: ${winRate}%\nCurrent Balance: $${balance}`);
+}
+
+// Make it installable as PWA
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('data:application/javascript,');
+}
+</script>
+</body>
+</html>
